@@ -1,8 +1,16 @@
 import numpy as np
 import pytest
+import torch
+from PIL import Image
 
-from stickerpatch.data import group_key, pad_to_height, split_by_group
-
+from stickerpatch.data import (
+    IGNORE_INDEX,
+    TireDataset,
+    group_key,
+    list_base_names,
+    pad_to_height,
+    split_by_group,
+)
 
 def test_pad_adds_rows_at_bottom_with_fill_value():
     mask = np.zeros((287, 384), dtype=np.uint8)
@@ -76,3 +84,65 @@ def test_split_is_reproducible_for_same_seed_and_differs_for_other_seed():
 
     assert first == again
     assert first != other
+
+def write_sample(split_directory, name, infrared_value, shearography_value, mask_value):
+    values_by_folder = {
+        "images": infrared_value,
+        "images_st": shearography_value,
+        "masks_index": mask_value,
+    }
+    for folder, value in values_by_folder.items():
+        directory = split_directory / folder
+        directory.mkdir(parents=True, exist_ok=True)
+        pixels = np.full((287, 384), value, dtype=np.uint8)
+        Image.fromarray(pixels).save(directory / f"{name}.png")
+
+
+@pytest.fixture
+def split_directory(tmp_path):
+    write_sample(tmp_path, "210701143321_354_3_24", 50, 10, 3)
+    write_sample(tmp_path, "210701143220_354_3_16", 100, 200, 1)
+    return tmp_path
+
+
+def test_list_base_names_returns_sorted_names_without_extension(split_directory):
+    assert list_base_names(split_directory) == [
+        "210701143220_354_3_16",
+        "210701143321_354_3_24",
+    ]
+
+
+def test_infrared_only_dataset_returns_one_padded_channel(split_directory):
+    dataset = TireDataset(split_directory, ["210701143220_354_3_16"], use_shearography=False)
+
+    input_image, mask = dataset[0]
+
+    assert len(dataset) == 1
+    assert input_image.shape == (1, 288, 384)
+    assert input_image.dtype == torch.float32
+    assert input_image[0, 0, 0] == pytest.approx(100 / 255)
+    assert input_image[0, -1, 0] == 0
+    assert mask.shape == (288, 384)
+    assert mask.dtype == torch.int64
+    assert mask[0, 0] == 1
+    assert mask[-1, 0] == IGNORE_INDEX
+
+
+def test_shearography_adds_second_channel_after_infrared(split_directory):
+    dataset = TireDataset(split_directory, ["210701143220_354_3_16"], use_shearography=True)
+
+    input_image, _ = dataset[0]
+
+    assert input_image.shape == (2, 288, 384)
+    assert input_image[0, 0, 0] == pytest.approx(100 / 255)
+    assert input_image[1, 0, 0] == pytest.approx(200 / 255)
+
+
+def test_dataset_uses_only_requested_names_in_given_order(split_directory):
+    names = ["210701143321_354_3_24", "210701143220_354_3_16"]
+
+    dataset = TireDataset(split_directory, names, use_shearography=False)
+
+    assert len(dataset) == 2
+    assert dataset[0][1][0, 0] == 3
+    assert dataset[1][1][0, 0] == 1
