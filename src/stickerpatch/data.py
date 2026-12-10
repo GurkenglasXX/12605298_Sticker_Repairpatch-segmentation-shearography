@@ -3,9 +3,10 @@ from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
-import torch 
+import torch
 from PIL import Image
 from torch.utils.data import Dataset
+
 IGNORE_INDEX = 255
 MODEL_HEIGHT = 288
 
@@ -15,6 +16,7 @@ def pad_to_height(array: np.ndarray, target_height: int, fill_value: int) -> np.
     if missing_rows < 0:
         raise ValueError(f"array is taller ({array.shape[0]}) than target ({target_height})")
     return np.pad(array, ((0, missing_rows), (0, 0)), constant_values=fill_value)
+
 
 def group_key(base_name: str) -> str:
     return base_name.rsplit("_", 1)[0]
@@ -40,6 +42,7 @@ def split_by_group(
 
     return sorted(training), sorted(validation)
 
+
 def list_base_names(split_directory: Path) -> list[str]:
     return sorted(path.stem for path in (split_directory / "images").glob("*.png"))
 
@@ -50,9 +53,15 @@ def load_grayscale(path: Path) -> np.ndarray:
 
 
 class TireDataset(Dataset):
-    def __init__(self, split_directory: Path, base_names: list[str], use_shearography: bool):
+    def __init__(
+        self,
+        split_directory: Path,
+        base_names: list[str],
+        use_shearography: bool,
+        transform=None,
+    ):
+        self.transform = transform
         input_folders = ["images", "images_st"] if use_shearography else ["images"]
-
         self.inputs = np.stack(
             [
                 np.stack(
@@ -85,4 +94,21 @@ class TireDataset(Dataset):
     def __getitem__(self, index: int) -> tuple[torch.Tensor, torch.Tensor]:
         input_image = torch.from_numpy(self.inputs[index]).float() / 255
         mask = torch.from_numpy(self.masks[index]).long()
+        if self.transform is not None:
+            input_image, mask = self.transform(input_image, mask)
         return input_image, mask
+
+
+def flip_sample(
+    input_image: torch.Tensor, mask: torch.Tensor, horizontal: bool, vertical: bool
+) -> tuple[torch.Tensor, torch.Tensor]:
+    if horizontal:
+        input_image, mask = input_image.flip(-1), mask.flip(-1)
+    if vertical:
+        input_image, mask = input_image.flip(-2), mask.flip(-2)
+    return input_image, mask
+
+
+def random_flip(input_image: torch.Tensor, mask: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    horizontal, vertical = (torch.rand(2) < 0.5).tolist()
+    return flip_sample(input_image, mask, horizontal, vertical)

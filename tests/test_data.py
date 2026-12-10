@@ -6,11 +6,14 @@ from PIL import Image
 from stickerpatch.data import (
     IGNORE_INDEX,
     TireDataset,
+    flip_sample,
     group_key,
     list_base_names,
     pad_to_height,
+    random_flip,
     split_by_group,
 )
+
 
 def test_pad_adds_rows_at_bottom_with_fill_value():
     mask = np.zeros((287, 384), dtype=np.uint8)
@@ -85,6 +88,7 @@ def test_split_is_reproducible_for_same_seed_and_differs_for_other_seed():
     assert first == again
     assert first != other
 
+
 def write_sample(split_directory, name, infrared_value, shearography_value, mask_value):
     values_by_folder = {
         "images": infrared_value,
@@ -146,3 +150,68 @@ def test_dataset_uses_only_requested_names_in_given_order(split_directory):
     assert len(dataset) == 2
     assert dataset[0][1][0, 0] == 3
     assert dataset[1][1][0, 0] == 1
+
+
+def make_small_sample():
+    input_image = torch.tensor([[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]])
+    mask = torch.tensor([[0, 1, 1], [2, 2, 3]])
+    return input_image, mask
+
+
+def test_flip_sample_horizontal_mirrors_image_and_mask_together():
+    input_image, mask = make_small_sample()
+
+    flipped_image, flipped_mask = flip_sample(input_image, mask, horizontal=True, vertical=False)
+
+    assert flipped_image.tolist() == [[[3.0, 2.0, 1.0], [6.0, 5.0, 4.0]]]
+    assert flipped_mask.tolist() == [[1, 1, 0], [3, 2, 2]]
+
+
+def test_flip_sample_vertical_swaps_rows_of_image_and_mask():
+    input_image, mask = make_small_sample()
+
+    flipped_image, flipped_mask = flip_sample(input_image, mask, horizontal=False, vertical=True)
+
+    assert flipped_image.tolist() == [[[4.0, 5.0, 6.0], [1.0, 2.0, 3.0]]]
+    assert flipped_mask.tolist() == [[2, 2, 3], [0, 1, 1]]
+
+
+def test_flip_sample_without_flags_changes_nothing():
+    input_image, mask = make_small_sample()
+
+    flipped_image, flipped_mask = flip_sample(input_image, mask, horizontal=False, vertical=False)
+
+    assert torch.equal(flipped_image, input_image)
+    assert torch.equal(flipped_mask, mask)
+
+
+def test_flip_sample_flips_every_channel_identically():
+    input_image = torch.stack([make_small_sample()[0][0], make_small_sample()[0][0] * 10])
+    mask = make_small_sample()[1]
+
+    flipped_image, _ = flip_sample(input_image, mask, horizontal=True, vertical=False)
+
+    assert torch.equal(flipped_image[1], flipped_image[0] * 10)
+
+
+def test_random_flip_keeps_image_and_mask_aligned():
+    pixel_ids = torch.arange(12.0).reshape(1, 3, 4)
+    mask = pixel_ids[0].long()
+
+    for _ in range(30):
+        flipped_image, flipped_mask = random_flip(pixel_ids, mask)
+        assert torch.equal(flipped_image[0].long(), flipped_mask)
+
+
+def test_dataset_applies_transform_to_each_sample(split_directory):
+    def zero_input(input_image, mask):
+        return input_image * 0, mask
+
+    dataset = TireDataset(
+        split_directory, ["210701143220_354_3_16"], use_shearography=False, transform=zero_input
+    )
+
+    input_image, mask = dataset[0]
+
+    assert input_image.sum() == 0
+    assert mask[0, 0] == 1
