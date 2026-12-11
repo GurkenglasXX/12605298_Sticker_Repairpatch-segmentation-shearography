@@ -61,4 +61,4 @@ class UNet(nn.Module):
             x = upsampler(x)
             x = block(torch.cat([skip, x], dim=1))
 
-        return self.head(x) 
+        return self.head(x)
