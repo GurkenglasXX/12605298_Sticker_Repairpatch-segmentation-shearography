@@ -6,6 +6,7 @@ from PIL import Image
 from stickerpatch.data import (
     IGNORE_INDEX,
     TireDataset,
+    exclude_groups,
     flip_sample,
     group_key,
     list_base_names,
@@ -117,7 +118,9 @@ def test_list_base_names_returns_sorted_names_without_extension(split_directory)
 
 
 def test_infrared_only_dataset_returns_one_padded_channel(split_directory):
-    dataset = TireDataset(split_directory, ["210701143220_354_3_16"], use_shearography=False)
+    dataset = TireDataset(
+        [(split_directory, "210701143220_354_3_16")], use_shearography=False
+    )
 
     input_image, mask = dataset[0]
 
@@ -133,7 +136,9 @@ def test_infrared_only_dataset_returns_one_padded_channel(split_directory):
 
 
 def test_shearography_adds_second_channel_after_infrared(split_directory):
-    dataset = TireDataset(split_directory, ["210701143220_354_3_16"], use_shearography=True)
+    dataset = TireDataset(
+        [(split_directory, "210701143220_354_3_16")], use_shearography=True
+    )
 
     input_image, _ = dataset[0]
 
@@ -143,9 +148,12 @@ def test_shearography_adds_second_channel_after_infrared(split_directory):
 
 
 def test_dataset_uses_only_requested_names_in_given_order(split_directory):
-    names = ["210701143321_354_3_24", "210701143220_354_3_16"]
+    samples = [
+        (split_directory, "210701143321_354_3_24"),
+        (split_directory, "210701143220_354_3_16"),
+    ]
 
-    dataset = TireDataset(split_directory, names, use_shearography=False)
+    dataset = TireDataset(samples, use_shearography=False)
 
     assert len(dataset) == 2
     assert dataset[0][1][0, 0] == 3
@@ -208,10 +216,21 @@ def test_dataset_applies_transform_to_each_sample(split_directory):
         return input_image * 0, mask
 
     dataset = TireDataset(
-        split_directory, ["210701143220_354_3_16"], use_shearography=False, transform=zero_input
+        [(split_directory, "210701143220_354_3_16")],
+        use_shearography=False,
+        transform=zero_input,
     )
 
     input_image, mask = dataset[0]
 
     assert input_image.sum() == 0
     assert mask[0, 0] == 1
+
+
+def test_exclude_groups_drops_every_image_of_a_forbidden_recording():
+    candidates = ["240226083120_390_3_24", "240226083120_390_3_30", "240109114933_390_3_32"]
+    forbidden = ["240226083120_390_3_26"]
+
+    assert exclude_groups(candidates, forbidden) == ["240109114933_390_3_32"]
+
+

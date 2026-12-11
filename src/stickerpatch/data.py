@@ -46,6 +46,9 @@ def split_by_group(
 def list_base_names(split_directory: Path) -> list[str]:
     return sorted(path.stem for path in (split_directory / "images").glob("*.png"))
 
+def exclude_groups(base_names: list[str], forbidden_names: list[str]) -> list[str]:
+    forbidden_groups = {group_key(name) for name in forbidden_names}
+    return [name for name in base_names if group_key(name) not in forbidden_groups]
 
 def load_grayscale(path: Path) -> np.ndarray:
     with Image.open(path) as image:
@@ -55,8 +58,7 @@ def load_grayscale(path: Path) -> np.ndarray:
 class TireDataset(Dataset):
     def __init__(
         self,
-        split_directory: Path,
-        base_names: list[str],
+        samples: list[tuple[Path, str]],
         use_shearography: bool,
         transform=None,
     ):
@@ -67,24 +69,24 @@ class TireDataset(Dataset):
                 np.stack(
                     [
                         pad_to_height(
-                            load_grayscale(split_directory / folder / f"{name}.png"),
+                            load_grayscale(directory / folder / f"{name}.png"),
                             MODEL_HEIGHT,
                             fill_value=0,
                         )
                         for folder in input_folders
                     ]
                 )
-                for name in base_names
+                for directory, name in samples
             ]
         )
         self.masks = np.stack(
             [
                 pad_to_height(
-                    load_grayscale(split_directory / "masks_index" / f"{name}.png"),
+                    load_grayscale(directory / "masks_index" / f"{name}.png"),
                     MODEL_HEIGHT,
                     fill_value=IGNORE_INDEX,
                 )
-                for name in base_names
+                for directory, name in samples
             ]
         )
 
