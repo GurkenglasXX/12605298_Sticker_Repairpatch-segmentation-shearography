@@ -118,9 +118,7 @@ def test_list_base_names_returns_sorted_names_without_extension(split_directory)
 
 
 def test_infrared_only_dataset_returns_one_padded_channel(split_directory):
-    dataset = TireDataset(
-        [(split_directory, "210701143220_354_3_16")], use_shearography=False
-    )
+    dataset = TireDataset([(split_directory, "210701143220_354_3_16")], use_shearography=False)
 
     input_image, mask = dataset[0]
 
@@ -136,9 +134,7 @@ def test_infrared_only_dataset_returns_one_padded_channel(split_directory):
 
 
 def test_shearography_adds_second_channel_after_infrared(split_directory):
-    dataset = TireDataset(
-        [(split_directory, "210701143220_354_3_16")], use_shearography=True
-    )
+    dataset = TireDataset([(split_directory, "210701143220_354_3_16")], use_shearography=True)
 
     input_image, _ = dataset[0]
 
@@ -232,5 +228,3 @@ def test_exclude_groups_drops_every_image_of_a_forbidden_recording():
     forbidden = ["240226083120_390_3_26"]
 
     assert exclude_groups(candidates, forbidden) == ["240109114933_390_3_32"]
-
-

@@ -46,9 +46,11 @@ def split_by_group(
 def list_base_names(split_directory: Path) -> list[str]:
     return sorted(path.stem for path in (split_directory / "images").glob("*.png"))
 
+
 def exclude_groups(base_names: list[str], forbidden_names: list[str]) -> list[str]:
     forbidden_groups = {group_key(name) for name in forbidden_names}
     return [name for name in base_names if group_key(name) not in forbidden_groups]
+
 
 def load_grayscale(path: Path) -> np.ndarray:
     with Image.open(path) as image:
