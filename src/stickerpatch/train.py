@@ -15,6 +15,7 @@ from stickerpatch.data import (
     IGNORE_INDEX,
     TireDataset,
     exclude_groups,
+    flip_sample,
     list_base_names,
     random_flip,
     split_by_group,
@@ -42,6 +43,9 @@ class Config:
     seed: int
     validation_fraction: float
     subset: int = 0
+    augmentation: str = "both"
+    dice_weight: float = 1.0
+    class_weight_exponent: float = 0.5
 
 
 def load_config(path: Path) -> Config:
@@ -81,15 +85,31 @@ def build_samples(config: Config) -> tuple[list[tuple[Path, str]], list[tuple[Pa
     )
 
 
-def compute_class_weights(dataset: TireDataset) -> torch.Tensor:
+def make_transform(augmentation: str):
+    if augmentation == "both":
+        return random_flip
+    if augmentation == "none":
+        return None
+    if augmentation == "vertical":
+        # Die Scherung ist horizontal: nur ein vertikales Spiegeln erhaelt ihre Richtung.
+        def random_vertical_flip(input_image, mask):
+            return flip_sample(
+                input_image, mask, horizontal=False, vertical=bool(torch.rand(1) < 0.5)
+            )
+
+        return random_vertical_flip
+    raise ValueError(f"unbekannte Augmentierung: {augmentation!r}")
+
+
+def compute_class_weights(dataset: TireDataset, exponent: float) -> torch.Tensor:
     counts = np.zeros(NUM_CLASSES)
     for mask in dataset.masks:
         counts += np.bincount(mask.ravel(), minlength=IGNORE_INDEX + 1)[:NUM_CLASSES]
-    weights = (counts / counts.sum()) ** -0.5
+    weights = (counts / counts.sum()) ** -exponent
     return torch.tensor(weights / weights.mean(), dtype=torch.float32)
 
 
-def train_one_epoch(model, loader, optimizer, scaler, class_weights, device) -> float:
+def train_one_epoch(model, loader, optimizer, scaler, class_weights, dice_weight, device) -> float:
     model.train()
     total_loss, total_samples = 0.0, 0
     for inputs, masks in loader:
@@ -98,7 +118,7 @@ def train_one_epoch(model, loader, optimizer, scaler, class_weights, device) -> 
         optimizer.zero_grad(set_to_none=True)
         with torch.autocast(device.type, dtype=torch.float16, enabled=device.type == "cuda"):
             logits = model(inputs)
-        loss = segmentation_loss(logits.float(), masks, class_weights)
+        loss = segmentation_loss(logits.float(), masks, class_weights, dice_weight)
         scaler.scale(loss).backward()
         scaler.step(optimizer)
         scaler.update()
@@ -108,7 +128,7 @@ def train_one_epoch(model, loader, optimizer, scaler, class_weights, device) -> 
 
 
 @torch.no_grad()
-def evaluate(model, loader, class_weights, device) -> tuple[float, torch.Tensor]:
+def evaluate(model, loader, class_weights, dice_weight, device) -> tuple[float, torch.Tensor]:
     model.eval()
     matrix = torch.zeros(NUM_CLASSES, NUM_CLASSES, dtype=torch.long, device=device)
     total_loss, total_samples = 0.0, 0
@@ -118,7 +138,8 @@ def evaluate(model, loader, class_weights, device) -> tuple[float, torch.Tensor]
         with torch.autocast(device.type, dtype=torch.float16, enabled=device.type == "cuda"):
             logits = model(inputs)
         logits = logits.float()
-        total_loss += segmentation_loss(logits, masks, class_weights).item() * len(inputs)
+        loss = segmentation_loss(logits, masks, class_weights, dice_weight)
+        total_loss += loss.item() * len(inputs)
         total_samples += len(inputs)
         matrix = update_confusion_matrix(matrix, logits.argmax(dim=1), masks)
     return total_loss / total_samples, matrix.cpu()
@@ -129,11 +150,13 @@ def train(config: Config, config_path: Path) -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     training_samples, validation_samples = build_samples(config)
-    training_data = TireDataset(training_samples, config.use_shearography, transform=random_flip)
+    training_data = TireDataset(
+        training_samples, config.use_shearography, transform=make_transform(config.augmentation)
+    )
     validation_data = TireDataset(validation_samples, config.use_shearography)
     print(f"train {len(training_data)}, val {len(validation_data)}, device {device}")
 
-    class_weights = compute_class_weights(training_data).to(device)
+    class_weights = compute_class_weights(training_data, config.class_weight_exponent).to(device)
     print("class weights", [round(weight, 3) for weight in class_weights.tolist()])
 
     shuffle_generator = torch.Generator().manual_seed(config.seed)
@@ -177,10 +200,12 @@ def train(config: Config, config_path: Path) -> None:
         for epoch in range(1, config.epochs + 1):
             started = time.time()
             train_loss = train_one_epoch(
-                model, training_loader, optimizer, scaler, class_weights, device
+                model, training_loader, optimizer, scaler, class_weights, config.dice_weight, device
             )
             scheduler.step()
-            validation_loss, matrix = evaluate(model, validation_loader, class_weights, device)
+            validation_loss, matrix = evaluate(
+                model, validation_loader, class_weights, config.dice_weight, device
+            )
             validation_miou = mean_iou(matrix)
             class_iou = class_metrics(matrix)["iou"][1:].tolist()
             seconds = time.time() - started
