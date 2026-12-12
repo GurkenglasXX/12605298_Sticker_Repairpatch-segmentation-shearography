@@ -57,6 +57,22 @@ def load_grayscale(path: Path) -> np.ndarray:
         return np.array(image)
 
 
+def compute_channel_stats(inputs: np.ndarray) -> tuple[torch.Tensor, torch.Tensor]:
+    channels = inputs.shape[1]
+    pixel_count = inputs.shape[0] * inputs.shape[2] * inputs.shape[3]
+    total, total_squares = np.zeros(channels), np.zeros(channels)
+    for image in inputs:
+        scaled = image.astype(np.float64) / 255
+        total += scaled.sum(axis=(1, 2))
+        total_squares += (scaled**2).sum(axis=(1, 2))
+    mean = total / pixel_count
+    std = np.sqrt(total_squares / pixel_count - mean**2)
+    return (
+        torch.tensor(mean, dtype=torch.float32).reshape(-1, 1, 1),
+        torch.tensor(std, dtype=torch.float32).reshape(-1, 1, 1),
+    )
+
+
 class TireDataset(Dataset):
     def __init__(
         self,
@@ -65,6 +81,7 @@ class TireDataset(Dataset):
         transform=None,
     ):
         self.transform = transform
+        self.channel_stats = None
         input_folders = ["images", "images_st"] if use_shearography else ["images"]
         self.inputs = np.stack(
             [
@@ -97,6 +114,9 @@ class TireDataset(Dataset):
 
     def __getitem__(self, index: int) -> tuple[torch.Tensor, torch.Tensor]:
         input_image = torch.from_numpy(self.inputs[index]).float() / 255
+        if self.channel_stats is not None:
+            mean, std = self.channel_stats
+            input_image = (input_image - mean) / std
         mask = torch.from_numpy(self.masks[index]).long()
         if self.transform is not None:
             input_image, mask = self.transform(input_image, mask)

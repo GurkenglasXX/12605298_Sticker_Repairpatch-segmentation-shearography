@@ -14,6 +14,7 @@ from torch.utils.data import DataLoader
 from stickerpatch.data import (
     IGNORE_INDEX,
     TireDataset,
+    compute_channel_stats,
     exclude_groups,
     flip_sample,
     list_base_names,
@@ -46,6 +47,7 @@ class Config:
     augmentation: str = "both"
     dice_weight: float = 1.0
     class_weight_exponent: float = 0.5
+    normalization: str = "scale"
 
 
 def load_config(path: Path) -> Config:
@@ -156,6 +158,15 @@ def train(config: Config, config_path: Path) -> None:
     validation_data = TireDataset(validation_samples, config.use_shearography)
     print(f"train {len(training_data)}, val {len(validation_data)}, device {device}")
 
+    channel_stats = None
+    if config.normalization == "standardize":
+        channel_stats = compute_channel_stats(training_data.inputs)
+        training_data.channel_stats = validation_data.channel_stats = channel_stats
+        print("channel mean", channel_stats[0].flatten().tolist())
+        print("channel std", channel_stats[1].flatten().tolist())
+    elif config.normalization != "scale":
+        raise ValueError(f"unbekannte Normierung: {config.normalization!r}")
+
     class_weights = compute_class_weights(training_data, config.class_weight_exponent).to(device)
     print("class weights", [round(weight, 3) for weight in class_weights.tolist()])
 
@@ -188,6 +199,8 @@ def train(config: Config, config_path: Path) -> None:
     run_directory = RUNS_ROOT / config.name
     run_directory.mkdir(parents=True, exist_ok=False)
     shutil.copy(config_path, run_directory / "config.toml")
+    if channel_stats is not None:
+        torch.save(channel_stats, run_directory / "channel_stats.pt")
 
     best_miou = -1.0
     with open(run_directory / "log.csv", "w", newline="") as log_file:

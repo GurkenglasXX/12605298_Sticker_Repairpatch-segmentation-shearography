@@ -1,0 +1,14 @@
+name = "hpo_s01_lr3e-4"
+use_shearography = true
+epochs = 75
+batch_size = 8
+learning_rate = 3e-4
+weight_decay = 1e-4
+base_channels = 32
+seed = 0
+validation_fraction = 0.15
+subset = 0
+augmentation = "vertical"
+dice_weight = 1.0
+class_weight_exponent = 0.5
+normalization = "scale"
