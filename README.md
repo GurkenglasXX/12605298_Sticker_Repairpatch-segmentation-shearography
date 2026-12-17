@@ -88,3 +88,47 @@ the final presentation. Classes: sticker and repair patch.
 | # | # | Hours |
 |----------|----------|----------|
 | / | Sum | 78-104 |
+
+# Assignment 2 - Hacking
+
+## Decision on evaluation metrics
+
+1. **mIoU** – über die 3 Vordergrundklassen 
+2. **Precision** – pro klasse
+3. **Recall** – pro klasse
+4. **F1 score** – pro klasse 
+
+goal: mIoU ≥ 0,70; Precision ≥ 0,70; Recall ≥ 0,70
+(since i mainly will be training a untrained U-Net with just 1000 images, the goal of just 0,7 everywhere seems appropriate) 
+
+## Metrics after training
+
+1. **mIoU** 
+| Infrared images only | Infrared and Shearogram | 
+|----------|----------|
+| 0,771 | 0,776 |
+2. **Precision**
+| Infrared images only | Infrared and Shearogram | 
+|----------|----------|
+| 0,864 | 0,863 |
+3. **Recall** 
+| Infrared images only | Infrared and Shearogram | 
+|----------|----------|
+| 0,866 | 0,874 |
+4. **F1 score** 
+| Infrared images only | Infrared and Shearogram | 
+|----------|----------|
+| 0,865 | 0,868 | 
+
+## Time per Task
+
+since i had help from collegues i was quit quick in coding, but underestimated the time for research, data set and training!
+
+| 2 | Designing and Training Model | Hours: 50 |
+|----------|----------|----------|
+| 2.0 | Data set overhaul | 8h |
+| 2.1 | Training pipeline setup  | ca. 5h + research 3h |
+| 2.2 | U-Net implementation | ca. 4h + research 4h |
+| 2.3 | Enhanced U-Net with both Image types implementation | did not happen |
+| 2.4 | HPO | ca. 20h + research 4h |
+| 2.5 | Benchmarking and checking results on test set | 2h |
