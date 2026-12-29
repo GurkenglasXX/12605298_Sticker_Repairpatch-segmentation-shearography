@@ -10,6 +10,7 @@ from torch.utils.data import DataLoader
 from stickerpatch.data import TireDataset, list_base_names
 from stickerpatch.metrics import class_metrics, mean_iou, update_confusion_matrix
 from stickerpatch.model import UNet
+from stickerpatch.prediction import CLASS_COLORS
 from stickerpatch.train import (
     CLASS_NAMES,
     DATASET_ROOT,
@@ -20,7 +21,6 @@ from stickerpatch.train import (
 )
 
 ORIGINAL_HEIGHT = 287
-CLASS_COLORS = np.array([[0, 0, 0], [230, 60, 60], [60, 120, 230], [240, 200, 40]], dtype=np.uint8)
 
 
 def select_samples(config, split: str) -> list[tuple[Path, str]]:
