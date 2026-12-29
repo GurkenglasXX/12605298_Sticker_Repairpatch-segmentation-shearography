@@ -4,10 +4,12 @@ import numpy as np
 import torch
 
 from stickerpatch.data import MODEL_HEIGHT
+from stickerpatch.model import UNet
 from stickerpatch.prediction import (
     CLASS_COLORS,
     ORIGINAL_HEIGHT,
     colorize_prediction,
+    load_model,
     predict_class_and_confidence,
 )
 
@@ -57,3 +59,27 @@ def test_predict_class_and_confidence_applies_softmax_and_removes_padding():
     assert (class_index == 2).all()
     assert torch.allclose(confidence, torch.tensor(0.5))
     assert not confidence.requires_grad
+
+
+def test_load_model_restores_architecture_and_weights_from_run_directory(tmp_path):
+    saved_model = UNet(in_channels=2, num_classes=4, base_channels=4)
+    torch.save(saved_model.state_dict(), tmp_path / "best.pt")
+    config_lines = [
+        'name = "example"',
+        "use_shearography = true",
+        "epochs = 1",
+        "batch_size = 1",
+        "learning_rate = 1e-3",
+        "weight_decay = 1e-4",
+        "base_channels = 4",
+        "seed = 0",
+        "validation_fraction = 0.15",
+    ]
+    (tmp_path / "config.toml").write_text("\n".join(config_lines))
+
+    model, config = load_model(tmp_path, torch.device("cpu"))
+
+    assert config.use_shearography
+    assert not model.training
+    for name, weights in saved_model.state_dict().items():
+        assert torch.equal(model.state_dict()[name], weights)
