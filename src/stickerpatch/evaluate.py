@@ -9,18 +9,14 @@ from torch.utils.data import DataLoader
 
 from stickerpatch.data import TireDataset, list_base_names
 from stickerpatch.metrics import class_metrics, mean_iou, update_confusion_matrix
-from stickerpatch.model import UNet
+from stickerpatch.prediction import CLASS_COLORS, ORIGINAL_HEIGHT, load_model
 from stickerpatch.train import (
     CLASS_NAMES,
     DATASET_ROOT,
     NUM_CLASSES,
     RUNS_ROOT,
     build_samples,
-    load_config,
 )
-
-ORIGINAL_HEIGHT = 287
-CLASS_COLORS = np.array([[0, 0, 0], [230, 60, 60], [60, 120, 230], [240, 200, 40]], dtype=np.uint8)
 
 
 def select_samples(config, split: str) -> list[tuple[Path, str]]:
@@ -45,21 +41,13 @@ def overlay_image(input_image: torch.Tensor, mask: torch.Tensor, prediction: tor
 
 def evaluate_run(run_name: str, split: str, overlay_count: int) -> None:
     run_directory = RUNS_ROOT / run_name
-    config = load_config(run_directory / "config.toml")
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model, config = load_model(run_directory, device)
 
     dataset = TireDataset(select_samples(config, split), config.use_shearography)
     stats_path = run_directory / "channel_stats.pt"
     if stats_path.exists():
         dataset.channel_stats = torch.load(stats_path)
-
-    model = UNet(
-        in_channels=2 if config.use_shearography else 1,
-        num_classes=NUM_CLASSES,
-        base_channels=config.base_channels,
-    ).to(device)
-    model.load_state_dict(torch.load(run_directory / "best.pt", map_location=device))
-    model.eval()
 
     matrix = torch.zeros(NUM_CLASSES, NUM_CLASSES, dtype=torch.long, device=device)
     with torch.no_grad():

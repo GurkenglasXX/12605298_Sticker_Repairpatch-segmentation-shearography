@@ -93,10 +93,10 @@ the final presentation. Classes: sticker and repair patch.
 
 ## Decision on evaluation metrics
 
-1. **mIoU** – über die 3 Vordergrundklassen 
-2. **Precision** – pro klasse
-3. **Recall** – pro klasse
-4. **F1 score** – pro klasse 
+1. **mIoU** – over the 3 foreground classes 
+2. **Precision** – per class
+3. **Recall** – per class
+4. **F1 score** – per class 
 
 goal: mIoU ≥ 0,70; Precision ≥ 0,70; Recall ≥ 0,70
 (since i mainly will be training a untrained U-Net with just 1000 images, the goal of just 0,7 everywhere seems appropriate) 
@@ -144,55 +144,55 @@ since i had help from collegues i was quit quick in coding, but underestimated t
 
 ### Dependencies
 
-Dank meiner Kollegen, habe ich auf einem Windows 11 System mit RTX4060ti trainieren können, weshalb ich die CUDA gestützte Torch version verwenden und das Training beschleunigen konnte.
-Ich habe allerdings darauf geachtet das es als fallback auch auf CPU trainiert.
+Thanks to my colleagues, I was able to train on a Windows 11 system with an RTX 4060 Ti, which allowed me to use the CUDA Torch version and speed up the training process.
+As a fallback however, i made sure that it also trained on CPU.
 
-| Paket | Version (`uv.lock`) | Zweck |
+| Package | Version (`uv.lock`) | Purpose |
 |---|---|---|
-| torch | 2.11.0+cu128 (CUDA 12.8, Index `download.pytorch.org/whl/cu128`) | U-Net, Training |
-| numpy | 2.4.6 | Arrays, Maskenverarbeitung |
-| pillow | 13.0.0 | Bilder laden |
-| pytest (dev) | 9.2.0 | Tests |
-| ruff (dev) | 0.17.6 | Linting und Formatierung |
+| torch | 2.11.0+cu128 (CUDA 12.8, Index `download.pytorch.org/whl/cu128`) | U-Net, training |
+| numpy | 2.4.6 | Arrays, mask processing |
+| pillow | 13.0.0 | Loading images |
+| pytest | 9.2.0 | Tests |
+| ruff | 0.17.6 | Rule checks and formatting |
 
-### Projektstruktur
+### Project structure
 
 ```
 ├── src/stickerpatch/
-│   ├── data.py        Datenladen, Padding, Gruppen-Split, Flips (TireDataset)
-│   ├── model.py       U-Net (1 oder 2 Eingangskanäle)
-│   ├── loss.py        Cross-Entropy mit Klassengewichten + Dice
-│   ├── metrics.py     Konfusionsmatrix, IoU, Precision, Recall, F1, mIoU
-│   ├── train.py       Config, Trainingsschleife, Checkpoint, CSV-Log
-│   ├── hpo.py         Runner für einen Ordner von Configs, Zusammenfassung als CSV
-│   └── evaluate.py    Auswertung auf Val/Test, Metriken-CSV, Overlays
-├── configs/           TOML-Konfiguration pro Lauf
-│   ├── baseline_ir.toml, ir_sg*.toml    Baselines und Ablationen
-│   └── hpo/           screening, combination, lr_fine, finals
-├── tests/             pytest (Daten, Modell, Loss, Metriken, Trainings-Test auf CPU)
-│   └── data_bonuspoint/   Mini-Datensatz für den Trainings-Test
-├── Research References/   Literatur
-├── Data/              Datensatz (nicht im Git)
-├── runs/              Trainingsergebnisse (nicht im Git)
-├── pyproject.toml, uv.lock    Abhängigkeiten
+│   ├── data.py        Data Loading, Padding, Group Split, Flips (TireDataset)
+│   ├── model.py       U-Net (1 or 2 input channels)
+│   ├── loss.py        Cross-Entropy with Class Weights + Dice
+│   ├── metrics.py     Confusion Matrix, IoU, Precision, Recall, F1, mIoU
+│   ├── train.py       Config, trainingloops, Checkpoint, CSV-Log
+│   ├── hpo.py         Runner for a folder of configuration files, summary as a CSV file
+│   └── evaluate.py    Analysis of Val/Test, Metrics CSV, Overlays
+├── configs/           TOML configuration per run
+│   ├── baseline_ir.toml, ir_sg*.toml    Baseline configs
+│   └── hpo/           Hyperparameter optimication configs
+├── tests/             pytest (data, model, loss, metrics, training and testing on CPU)
+│   └── data_bonuspoint/   Mini dataset for the training test
+├── Research References/   Literature
+├── Data/              Data set (excluded from Git)
+├── runs/              trainings results (excluded from Git)
+├── pyproject.toml, uv.lock    dependencies
 ```
 
-## Befehle
+## Commands
 
-**tests der methoden und klassen**
+**tests of the methods and classes**
 
 - uv run python -m pytest
 
-**regelchecks und formatierungen**
+**rule checks and formatting**
 
 - uv run python -m ruff check .
 
 - uv run python -m ruff format --check .
 
-**training starten mit Zugriff auf vollen Datensatz**
+**start training with access to the full data set**
 
 - uv run python -m stickerpatch.train configs/...
 
-**training mit beispieldaten starten**
+**start training with example data**
 
 - uv run python -m pytest tests/test_training.py
